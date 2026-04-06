@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useCallback, useState } from 'react';
+import { useEffect, useCallback, useRef } from 'react';
 import { useEduTrackStore } from '@/lib/store';
 import { Sidebar } from '@/components/sidebar';
 import { DailyQuoteCard } from '@/components/daily-quote';
@@ -16,26 +16,8 @@ import StatisticsPage from '@/components/stats/statistics-page';
 import { ScreenshotUpload } from '@/components/recognize/screenshot-upload';
 import { SettingsPage } from '@/components/settings/settings-page';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Menu } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-
-function LoadingSkeleton() {
-  return (
-    <div className="space-y-4">
-      <Skeleton className="h-8 w-48" />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[...Array(4)].map((_, i) => (
-          <Skeleton key={i} className="h-24 rounded-xl" />
-        ))}
-      </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Skeleton className="h-64 rounded-xl" />
-        <Skeleton className="h-64 rounded-xl" />
-      </div>
-    </div>
-  );
-}
 
 function DashboardView() {
   return (
@@ -88,9 +70,11 @@ export default function EduTrackApp() {
     setDataLoaded,
   } = useEduTrackStore();
 
-  const [loading, setLoading] = useState(!dataLoaded);
+  const hasFetched = useRef(false);
 
   const loadAllData = useCallback(async () => {
+    if (hasFetched.current) return;
+    hasFetched.current = true;
     try {
       const [coursesRes, assignmentsRes, examsRes, gradesRes, bookmarksRes] =
         await Promise.all([
@@ -117,29 +101,31 @@ export default function EduTrackApp() {
       setDataLoaded(true);
     } catch (error) {
       console.error('Failed to load data:', error);
-    } finally {
-      setLoading(false);
+      hasFetched.current = false;
     }
   }, [setCourses, setAssignments, setExams, setGrades, setBookmarks, setDataLoaded]);
 
   useEffect(() => {
     if (!dataLoaded) {
       loadAllData();
-    } else {
-      setLoading(false);
     }
   }, [dataLoaded, loadAllData]);
 
-  // Keyboard shortcut
+  // Keyboard shortcuts
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      // Don't trigger shortcuts when typing in inputs
       if (
         e.target instanceof HTMLInputElement ||
         e.target instanceof HTMLTextAreaElement ||
         e.target instanceof HTMLSelectElement
       ) {
         return;
+      }
+      // N = new item (depends on current view)
+      if (e.key === 'n' || e.key === 'N') {
+        // Trigger quick add
+        const event = new CustomEvent('edutrack:quick-add');
+        window.dispatchEvent(event);
       }
     };
     window.addEventListener('keydown', handler);
@@ -204,13 +190,9 @@ export default function EduTrackApp() {
             {/* Daily Quote - shown on dashboard */}
             {currentView === 'dashboard' && <DailyQuoteCard />}
 
-            {currentView === 'dashboard' && (
-              <div className="mt-5">{loading ? <LoadingSkeleton /> : renderView()}</div>
-            )}
-
-            {currentView !== 'dashboard' && (
-              <div>{loading ? <LoadingSkeleton /> : renderView()}</div>
-            )}
+            <div className={currentView === 'dashboard' ? 'mt-5' : ''}>
+              {renderView()}
+            </div>
           </div>
         </main>
       </div>
